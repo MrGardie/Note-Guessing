@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Musical Note Quiz</title>
+    <!-- Load Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#4f46e5', // Indigo
+                        'secondary': '#f97316', // Orange
+                        'background': '#1f2937', // Dark Slate
+                        'text-light': '#f3f4f6',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for the game container and responsiveness */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1f2937; /* background */
+            color: #f3f4f6; /* text-light */
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .staff-svg {
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.2);
+            background-color: #ffffff; /* White background for staff */
+            margin-bottom: 2rem;
+            width: 100%;
+            max-width: 400px;
+            height: auto;
+            min-height: 120px; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden; /* Ensure nothing draws outside the bounds */
+        }
+        .note-button {
+            transition: all 0.15s ease-in-out;
+        }
+        .note-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+        .note-button:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="p-4">
+
+<div class="w-full max-w-lg mx-auto bg-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
+    <h1 class="text-3xl font-extrabold text-center mb-6 text-primary">Stave Note Identifier</h1>
+    <p class="text-center mb-6 text-gray-300">Identify the note displayed on the staff.</p>
+
+    <!-- Scoreboard --><div class="flex justify-between items-center mb-6 text-lg font-medium text-gray-200 p-3 bg-gray-700 rounded-lg">
+        <span>Score: <span id="score">0</span></span>
+        <span>Question: <span id="question-count">0</span></span>
+    </div>
+
+    <!-- Musical Staff Container (SVG will be rendered here) --><div id="staff-container" class="staff-svg p-4">
+        <!-- SVG will be injected by JavaScript --><!-- Adjusted viewBox for tighter crop --><svg id="musical-staff" viewBox="0 0 300 70" class="w-full h-auto"> 
+            <!-- Staff lines and note will be drawn here --></svg>
+    </div>
+
+    <!-- Answer Buttons --><div id="choice-buttons" class="grid grid-cols-2 gap-4">
+        <!-- Buttons will be injected by JavaScript --></div>
+
+    <!-- Feedback Message --><div id="feedback-message" class="mt-6 text-center text-xl font-semibold h-8"></div>
+
+    <!-- Start Button / Reset Button --><button id="start-button" onclick="startGame()" class="w-full mt-8 py-3 bg-secondary text-white font-bold rounded-xl text-lg note-button shadow-lg">
+        Start Quiz
+    </button>
+</div>
+
+<script>
+    const notes = ['C', 'D', 'E', 'F', 'G', 'A']; // Range C4 to A4
+    const encouragingPhrases = ['Awesome!', 'Fantastic!', 'Brilliant!', 'Great job!', 'Keep going!'];
+
+    let correctNote = '';
+    let previousNote = ''; // New variable to track the last note shown
+    let score = 0;
+    let questionCount = 0;
+
+    const staffContainer = document.getElementById('musical-staff');
+    const choiceButtons = document.getElementById('choice-buttons');
+    const feedbackMessage = document.getElementById('feedback-message');
+    const scoreElement = document.getElementById('score');
+    const questionCountElement = document.getElementById('question-count');
+    const startButton = document.getElementById('start-button');
+    
+    // Constants for drawing
+    const LINE_SPACING = 10;
+    // Adjusted FIRST_LINE_Y to fit the new viewBox height (70 units tall)
+    const FIRST_LINE_Y = 55; // Y-coordinate of the bottom staff line (E4) within the new 70-unit height
+    const NOTE_RADIUS = 7;
+    const NOTE_CENTER_X = 150;
+    const STEM_HEIGHT = 40;
+
+    // --- Helper Functions ---
+
+    /**
+     * Maps the note name (C, D, E, F, G, A) to its relative Y-coordinate center
+     * on the 5-line staff (C4 to A4 range in Treble Clef context).
+     * @param {string} note - The musical note.
+     * @returns {number} The Y-coordinate for the note head center.
+     */
+    function getNoteYPosition(note) {
+        // These are relative to FIRST_LINE_Y = 55
+        switch (note) {
+            case 'C': return FIRST_LINE_Y + LINE_SPACING; // 65
+            case 'D': return FIRST_LINE_Y + (LINE_SPACING / 2); // 60
+            case 'E': return FIRST_LINE_Y; // 55
+            case 'F': return FIRST_LINE_Y - (LINE_SPACING / 2); // 50
+            case 'G': return FIRST_LINE_Y - LINE_SPACING; // 45
+            case 'A': return FIRST_LINE_Y - (LINE_SPACING * 1.5); // 40
+            default: return 0;
+        }
+    }
+
+    /**
+     * Draws the staff lines and the specific note in its correct vertical position.
+     * @param {string} note - The musical note to display (C, D, E, F, G, A).
+     */
+    function drawStaffAndNote(note) {
+        // Clear previous SVG content
+        staffContainer.innerHTML = '';
+
+        const viewBoxWidth = 300;
+        const noteY = getNoteYPosition(note);
+        const stemX = NOTE_CENTER_X + NOTE_RADIUS; 
+
+        // 1. Draw 5 Staff Lines 
+        for (let i = 0; i < 5; i++) {
+            const y = FIRST_LINE_Y - (i * LINE_SPACING);
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            line.setAttribute('x1', '20');
+            line.setAttribute('y1', y.toString());
+            line.setAttribute('x2', (viewBoxWidth - 20).toString());
+            line.setAttribute('y2', y.toString());
+            line.setAttribute('stroke', 'black');
+            line.setAttribute('stroke-width', '1.5');
+            staffContainer.appendChild(line);
+        }
+
+        // 2. Draw Ledger Line for C4 if needed
+        if (note === 'C') {
+            // C4 ledger line Y is FIRST_LINE_Y + LINE_SPACING (65)
+            const ledgerLineY = FIRST_LINE_Y + LINE_SPACING;
+            const ledgerLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            ledgerLine.setAttribute('x1', (NOTE_CENTER_X - 10).toString());
+            ledgerLine.setAttribute('y1', ledgerLineY.toString());
+            ledgerLine.setAttribute('x2', (NOTE_CENTER_X + 10).toString());
+            ledgerLine.setAttribute('y2', ledgerLineY.toString());
+            ledgerLine.setAttribute('stroke', 'black');
+            ledgerLine.setAttribute('stroke-width', '1.5');
+            staffContainer.appendChild(ledgerLine);
+        }
+        
+        // 3. Draw the Note Head (Ellipse for better visual)
+        const noteHead = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+        noteHead.setAttribute('cx', NOTE_CENTER_X.toString());
+        noteHead.setAttribute('cy', noteY.toString());
+        noteHead.setAttribute('rx', NOTE_RADIUS.toString()); 
+        noteHead.setAttribute('ry', (NOTE_RADIUS * 0.75).toString()); 
+        noteHead.setAttribute('fill', 'black');
+        staffContainer.appendChild(noteHead);
+
+        // 4. Draw the Stem (stemmed up, regardless of position for simplicity)
+        const stem = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        stem.setAttribute('x1', stemX.toString());
+        stem.setAttribute('y1', noteY.toString());
+        stem.setAttribute('x2', stemX.toString());
+        stem.setAttribute('y2', (noteY - STEM_HEIGHT).toString());
+        stem.setAttribute('stroke', 'black');
+        stem.setAttribute('stroke-width', '2'); 
+        staffContainer.appendChild(stem);
+    }
+
+    /**
+     * Shuffles an array using the Fisher-Yates algorithm.
+     * @param {Array} array - The array to shuffle.
+     * @returns {Array} The shuffled array.
+     */
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    // --- Game Logic ---
+
+    function generateQuestion() {
+        questionCount++;
+        questionCountElement.textContent = questionCount;
+        feedbackMessage.textContent = '';
+        
+        // 1. Select the correct note, ensuring it's not the same as the previous one
+        let newNote;
+        do {
+            newNote = notes[Math.floor(Math.random() * notes.length)];
+        } while (newNote === previousNote); 
+
+        // Update tracking state
+        previousNote = newNote; // The note for this round becomes the 'previous' for the next round
+        correctNote = newNote;
+        
+        drawStaffAndNote(correctNote);
+
+        // 2. Generate choices
+        let choices = [correctNote];
+        let pool = notes.filter(n => n !== correctNote);
+
+        // Add 3 incorrect choices
+        for (let i = 0; i < 3; i++) {
+            if (pool.length > 0) {
+                const randomIndex = Math.floor(Math.random() * pool.length);
+                choices.push(pool[randomIndex]);
+                pool.splice(randomIndex, 1); // Remove it from the pool
+            }
+        }
+        
+        // Ensure exactly 4 choices
+        while (choices.length < 4) {
+            const extraNote = notes[Math.floor(Math.random() * notes.length)];
+            if (!choices.includes(extraNote)) {
+                choices.push(extraNote);
+            }
+        }
+
+        // 3. Shuffle choices and render buttons
+        shuffleArray(choices);
+        renderChoices(choices);
+    }
+
+    function renderChoices(choices) {
+        choiceButtons.innerHTML = '';
+        choices.forEach(note => {
+            const button = document.createElement('button');
+            button.textContent = note;
+            button.className = 'note-button py-3 text-lg font-bold rounded-xl bg-primary hover:bg-indigo-600 text-white shadow-md';
+            button.onclick = () => checkAnswer(note, button);
+            choiceButtons.appendChild(button);
+        });
+    }
+
+    function checkAnswer(selectedNote, button) {
+        // Disable all buttons to prevent multiple clicks
+        Array.from(choiceButtons.children).forEach(btn => btn.disabled = true);
+
+        if (selectedNote === correctNote) {
+            score++;
+            scoreElement.textContent = score;
+            button.classList.remove('bg-primary', 'hover:bg-indigo-600');
+            button.classList.add('bg-green-500');
+
+            // Add encouragement
+            const encouragement = encouragingPhrases[Math.floor(Math.random() * encouragingPhrases.length)];
+            feedbackMessage.textContent = `Correct! ${encouragement}`;
+            
+        } else {
+            button.classList.remove('bg-primary', 'hover:bg-indigo-600');
+            button.classList.add('bg-red-500');
+            feedbackMessage.textContent = `Incorrect! The correct note was ${correctNote}.`;
+
+            // Highlight the correct answer
+            Array.from(choiceButtons.children).forEach(btn => {
+                if (btn.textContent === correctNote) {
+                    btn.classList.add('ring-4', 'ring-green-500/50', 'bg-green-500/30');
+                }
+            });
+        }
+
+        // Wait a moment before loading the next question
+        setTimeout(() => {
+            generateQuestion();
+            // Re-enable buttons for the next round
+            Array.from(choiceButtons.children).forEach(btn => btn.disabled = false);
+        }, 1200);
+    }
+
+    function startGame() {
+        score = 0;
+        questionCount = 0;
+        previousNote = ''; // Reset on start
+        scoreElement.textContent = score;
+        startButton.classList.add('hidden');
+        choiceButtons.classList.remove('hidden');
+        generateQuestion();
+    }
+
+    // Initialize the starting screen visualization
+    window.onload = function() {
+        drawStaffAndNote('C'); // Show a starting note (C)
+        choiceButtons.classList.add('hidden');
+    };
+</script>
+
+</body>
+</html>
